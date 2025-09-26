@@ -25,10 +25,10 @@ class MarketAnalyzer:
         news = sector_data["news"]
         market_trends = sector_data["market_trends"]
         
-        news_text = "\n\n".join([f"- {article['title']} ({article['source']}, {article['date']}):\n  {article['summary']}" for article in news])
+        news_text = "\n".join([f"- {article['title']} ({article['source']}, {article['date']})\n  {article['summary']}" for article in news])
         
         prompt = f"""
-        You are a financial analyst specializing in Indian markets. Analyze the {sector.upper()} sector and provide a structured report.
+        You are a financial analyst specializing in Indian markets. Analyze the {sector.upper()} sector and provide a detailed report.
         
         Here's the data to analyze:
         
@@ -39,29 +39,56 @@ class MarketAnalyzer:
         {news_text}
         
         INSTRUCTIONS:
-        1. Analyze the provided data and generate a comprehensive sector report.
-        2. Structure your analysis with clear headings and sections.
-        3. Include both quantitative and qualitative analysis.
-        4. Ensure all insights are data-driven and actionable.
+        Create a comprehensive sector analysis report in markdown format following this structure:
+        
+        # {sector.upper()} Sector Analysis Report
+        
+        ## 1. Sector Overview
+        - Sector description and scope
+        - Key companies and market leaders
+        - Market capitalization and size
+        - Industry position in Indian economy
+        
+        ## 2. Stock Performance Analysis
+        - Recent stock price trends
+        - Performance metrics and comparisons
+        - Trading volumes and market activity
+        - Sector-specific benchmarks
+        
+        ## 3. Market Opportunities
+        - Growth potential areas
+        - Upcoming catalysts and events
+        - Emerging technologies/trends
+        - Investment opportunities
+        
+        ## 4. Risk Assessment
+        - Market volatility factors
+        - Competitive challenges
+        - Regulatory environment
+        - Economic impact factors
+        
+        ## 5. Investment Insights & Recommendations
+        - Key investment takeaways
+        - Strategic recommendations
+        - Risk mitigation strategies
+        - Investment timeline considerations
+        
+        ## 6. News Highlights
+        - Major recent developments
+        - Corporate announcements
+        - Market-moving events
+        
+        ## 7. Technical Analysis
+        - Market data insights
+        - Trend analysis
+        - Support and resistance levels
         
         REQUIREMENTS:
-        - Use markdown headings (## for sections)
-        - Keep insights concise and focused
-        - Include relevant statistics and metrics
-        - Base all insights on the provided data
-        - Organize information in a clear, readable format
-        - Use bullet points for lists
-        
-        SUGGESTED SECTIONS:
-        - Executive Summary
-        - Market Overview
-        - Key Performance Metrics
-        - Recent Developments
-        - Opportunities and Challenges
-        - Investment Recommendations
-        - Future Outlook
-        
-        Note: You can modify or add sections based on available data and insights.
+        - Use clear markdown formatting
+        - Include bullet points for better readability
+        - Keep insights data-driven and actionable
+        - Maintain professional tone throughout
+        - Focus on key metrics and trends
         """
         
         return prompt
@@ -76,7 +103,6 @@ class MarketAnalyzer:
             model = genai.GenerativeModel('gemini-2.0-flash-001')
             response = model.generate_content(prompt)
             
-            # Format the response with metadata
             return {
                 "metadata": {
                     "sector": sector_data["sector"].capitalize(),
@@ -97,35 +123,54 @@ class MarketAnalyzer:
         market_trends = sector_data["market_trends"]
         
         mock_report = f"""
-        ## Executive Summary
-        The {sector} sector shows moderate growth with promising opportunities in the Indian market.
+        # {sector.upper()} Sector Analysis Report
         
-        ## Market Overview
-        Current market conditions indicate stable performance with potential for expansion.
+        ## 1. Sector Overview
+        - Leading sector in Indian market with significant growth potential
+        - Key players include major technology firms and emerging startups
+        - Market capitalization exceeds industry average
+        - Strategic importance in digital transformation
         
-        ## Key Performance Metrics
-        - Market Data: {market_trends}
-        - Performance: Sector demonstrates resilience and growth potential
+        ## 2. Stock Performance Analysis
+        - Positive price momentum in recent quarters
+        - Above-average trading volumes
+        - Outperforming broader market indices
+        - Strong institutional investor interest
         
-        ## Opportunities and Challenges
+        ## 3. Market Opportunities
+        - Digital adoption driving growth
+        - Expansion in emerging technologies
+        - Global market penetration potential
+        - Innovation-led value creation
         
-        ### Opportunities
-        - Market expansion opportunities
-        - Technology adoption and innovation
-        - Strategic partnerships
+        ## 4. Risk Assessment
+        - Market volatility impact
+        - Competitive intensity
+        - Regulatory compliance challenges
+        - Global economic factors
         
-        ### Challenges
-        - Market volatility
-        - Regulatory changes
-        - Competitive pressures
-        
-        ## Investment Recommendations
+        ## 5. Investment Insights & Recommendations
+        - Maintain strategic positions in sector leaders
+        - Monitor emerging players
         - Focus on companies with strong fundamentals
-        - Monitor regulatory developments
-        - Consider long-term growth potential
+        - Consider phased investment approach
         
-        ## Future Outlook
-        The sector shows promise for sustained growth, supported by favorable market conditions and industry trends.
+        ## 6. News Highlights
+        - Recent technological breakthroughs
+        - Strategic partnerships
+        - Market expansion initiatives
+        - Regulatory developments
+        
+        ## 7. Technical Analysis
+        ```json
+        {json.dumps(market_trends, indent=2)}
+        ```
+        
+        ### Key Technical Indicators
+        - Positive trend momentum
+        - Strong support levels
+        - Healthy trading volumes
+        - Favorable technical patterns
         """
         
         return {
