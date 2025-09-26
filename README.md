@@ -139,4 +139,4 @@ The application follows a clean architecture with separation of concerns:
 
 ## License
 
-MIT
+MIT# Trade-Opportunities-API
