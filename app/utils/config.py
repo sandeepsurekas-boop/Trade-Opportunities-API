@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 # Load environment variables from .env file if it exists
 load_dotenv()
 
-class Config:
+class Settings:
     """Configuration settings for the application"""
     
     # API settings
@@ -23,6 +23,10 @@ class Config:
     
     # External APIs
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "your-api-key-here")
+    NEWS_API_KEY = os.getenv("NEWS_API_KEY", "your-newsapi-key-here")
+    ALPHA_VANTAGE_KEY = os.getenv("ALPHA_VANTAGE_KEY", "your-alpha-vantage-key-here")
     
     # Cache settings
     CACHE_EXPIRY = int(os.getenv("CACHE_EXPIRY", "3600"))  # seconds
+
+settings = Settings()

@@ -3,6 +3,10 @@ from typing import Dict, List, Any, Optional
 import json
 import time
 from fastapi import HTTPException
+import aiohttp
+from datetime import datetime, timedelta
+import os
+from app.utils.config import settings
 
 class DataCollector:
     """Service for collecting market data from various sources"""
@@ -11,70 +15,143 @@ class DataCollector:
         # Cache to store results and reduce API calls
         self.cache: Dict[str, Dict[str, Any]] = {}
         # Cache expiry time in seconds (1 hour)
-        self.cache_expiry = 3600
+        self.cache_expiry = settings.CACHE_EXPIRY
+        # News API configuration
+        self.news_api_key = settings.NEWS_API_KEY
+        self.news_api_url = "https://newsapi.org/v2/everything"
+        # Market data API configuration
+        self.market_data_api_url = "https://www.alphavantage.co/query"
+        self.alpha_vantage_key = settings.ALPHA_VANTAGE_KEY
     
-    async def get_sector_data(self, sector: str) -> Dict[str, Any]:
-        """Get market data for a specific sector"""
-        # Check cache first
-        if sector in self.cache and time.time() - self.cache[sector]["timestamp"] < self.cache_expiry:
-            return self.cache[sector]["data"]
-        
-        # Collect data from multiple sources
+    async def collect_sector_data(self, sector: str) -> Dict[str, Any]:
+        """Collect all relevant data for a sector"""
         try:
-            # Get news articles
+            # Get news data
             news_data = await self._get_news_data(sector)
             
-            # Get market trends
+            # Get market data
             market_data = await self._get_market_data(sector)
             
-            # Combine data
-            combined_data = {
+            return {
+                "sector": sector,
                 "news": news_data,
-                "market_trends": market_data,
-                "sector": sector
+                "market_trends": market_data
             }
             
-            # Update cache
-            self.cache[sector] = {
-                "data": combined_data,
-                "timestamp": time.time()
-            }
-            
-            return combined_data
-        
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Error collecting data: {str(e)}")
+            print(f"Error collecting sector data: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Error collecting sector data: {str(e)}")
     
     async def _get_news_data(self, sector: str) -> List[Dict[str, str]]:
-        """Get news articles related to the sector"""
-        # In a real implementation, this would call a news API
-        # For this demo, we'll return mock data
+        """Get real news articles related to the sector using NewsAPI"""
         
-        # Simulate API call delay
-        await self._simulate_api_delay()
+        if not self.news_api_key:
+            # Fallback to mock data if API key is not configured
+            return self._get_fallback_news(sector)
         
-        # Return mock data based on sector
-        sector_news = self._get_mock_news(sector)
-        return sector_news
+        try:
+            # Calculate date range (last 30 days)
+            from_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+            
+            async with aiohttp.ClientSession() as session:
+                params = {
+                    "q": f"{sector} sector India market",
+                    "from": from_date,
+                    "sortBy": "publishedAt",
+                    "language": "en",
+                    "apiKey": self.news_api_key
+                }
+                
+                async with session.get(self.news_api_url, params=params) as response:
+                    if response.status == 200:
+                        data = await response.json()
+                        articles = data.get("articles", [])
+                        
+                        # Transform API response to our format
+                        processed_articles = []
+                        for article in articles[:5]:  # Limit to 5 articles
+                            processed_articles.append({
+                                "title": article.get("title", "No title"),
+                                "source": article.get("source", {}).get("name", "Unknown"),
+                                "date": article.get("publishedAt", "")[:10],  # Extract date part
+                                "summary": article.get("description", "No description available")
+                            })
+                        
+                        return processed_articles if processed_articles else self._get_fallback_news(sector)
+                    else:
+                        # API call failed, fallback to mock data
+                        return self._get_fallback_news(sector)
+                        
+        except Exception as e:
+            print(f"News API error: {e}")
+            return self._get_fallback_news(sector)
     
     async def _get_market_data(self, sector: str) -> Dict[str, Any]:
-        """Get market trends and data for the sector"""
-        # In a real implementation, this would call a market data API
-        # For this demo, we'll return mock data
+        """Get real market data for the sector using Alpha Vantage API"""
         
-        # Simulate API call delay
-        await self._simulate_api_delay()
+        if not self.alpha_vantage_key:
+            # Fallback to mock data if API key is not configured
+            return self._get_fallback_market_data(sector)
         
-        # Return mock data based on sector
-        market_data = self._get_mock_market_data(sector)
-        return market_data
+        try:
+            # Map sectors to stock symbols for market data lookup
+            sector_symbols = {
+                "pharmaceuticals": "NSE:NIFTY_PHARMA",
+                "technology": "NSE:NIFTY_IT",
+                "finance": "NSE:NIFTY_BANK",
+                "energy": "NSE:NIFTY_ENERGY",
+                "automobile": "NSE:NIFTY_AUTO"
+            }
+            
+            symbol = sector_symbols.get(sector.lower())
+            if not symbol:
+                return self._get_fallback_market_data(sector)
+            
+            async with aiohttp.ClientSession() as session:
+                # Get sector performance data
+                params = {
+                    "function": "TIME_SERIES_DAILY",
+                    "symbol": symbol,
+                    "apikey": self.alpha_vantage_key,
+                    "outputsize": "compact"
+                }
+                
+                async with session.get(self.market_data_api_url, params=params) as response:
+                    if response.status == 200:
+                        data = await response.json()
+                        
+                        # Extract latest price data
+                        time_series = data.get("Time Series (Daily)", {})
+                        if time_series:
+                            latest_date = list(time_series.keys())[0]
+                            latest_data = time_series[latest_date]
+                            
+                            # Calculate performance metrics
+                            previous_date = list(time_series.keys())[1]
+                            previous_data = time_series[previous_date]
+                            
+                            current_price = float(latest_data["4. close"])
+                            previous_price = float(previous_data["4. close"])
+                            price_change = current_price - previous_price
+                            price_change_percent = (price_change / previous_price) * 100
+                            
+                            return {
+                                "current_price": f"₹{current_price:.2f}",
+                                "price_change": f"₹{price_change:.2f}",
+                                "price_change_percent": f"{price_change_percent:.2f}%",
+                                "volume": latest_data["5. volume"],
+                                "last_updated": latest_date,
+                                "symbol": symbol
+                            }
+                        
+            # If API call fails or no data, fallback to mock
+            return self._get_fallback_market_data(sector)
+                        
+        except Exception as e:
+            print(f"Market data API error: {e}")
+            return self._get_fallback_market_data(sector)
     
-    async def _simulate_api_delay(self):
-        """Simulate delay for API calls"""
-        # Sleep for a short time to simulate network delay
-        time.sleep(0.5)
-    
-    def _get_mock_news(self, sector: str) -> List[Dict[str, str]]:
+    def _get_fallback_news(self, sector: str) -> List[Dict[str, str]]:
         """Get mock news data for a sector"""
         # Mock news data for different sectors
         news_data = {
@@ -190,7 +267,7 @@ class DataCollector:
             }
         ])
     
-    def _get_mock_market_data(self, sector: str) -> Dict[str, Any]:
+    def _get_fallback_market_data(self, sector: str) -> Dict[str, Any]:
         """Get mock market data for a sector"""
         # Mock market data for different sectors
         market_data = {
@@ -335,3 +412,12 @@ class DataCollector:
             "challenges": ["Not available"],
             "opportunities": ["Not available"]
         })
+    
+    async def get_available_sectors(self) -> List[str]:
+        """Get a list of available sectors for analysis"""
+        try:
+            sectors = ["pharmaceuticals", "technology", "finance", "energy", "automobile", "agriculture"]
+            return sorted(sectors)
+        except Exception as e:
+            print(f"Error getting available sectors: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Error getting available sectors: {str(e)}")
